@@ -13,7 +13,7 @@ import { FREQUENT_CRON, type JobMessage, runCronTasks, runJob } from '@server/mo
 import { fulfilRequest, type RequestFulfilmentMessage } from '@server/modules/requests'
 
 import { continueTrace } from '@server/observability/trace'
-import { isJellyfinPath, jellyfinApp, jellyfinWebResponse } from './jellyfin'
+import { isJellyfinPath, jellyfinWebResponse, serveJellyfin } from './jellyfin'
 
 export { DownloaderHub, DriveRelay, LiveHub }
 
@@ -33,7 +33,7 @@ export default {
     if (isJellyfinPath(url.pathname)) {
       const web = jellyfinWebResponse(request)
       if (web) return web
-      return jellyfinApp.fetch(request, await resolveRuntimeEnv(env, url.origin), ctx)
+      return serveJellyfin(request, await resolveRuntimeEnv(env, url.origin), ctx)
     }
 
     return env.ASSETS.fetch(request)
