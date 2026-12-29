@@ -1,0 +1,1 @@
+ALTER TABLE `requests` ADD `pikpak_transfer_json` text;

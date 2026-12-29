@@ -71,6 +71,7 @@ export interface FulfilmentRun extends RequestView {
   env: Env
   search(plan: SearchPlan, rules?: FulfilmentRules, options?: SearchOptions): Promise<Found>
   find(plans: readonly SearchPlan[]): Promise<Found>
+  cloudEpisodes?(found: Found, wanted: WantedEpisodes): Promise<FulfilmentOutcome | null>
   start(found: Found, attempt: string, episodes?: WantedEpisodes): Promise<DownloadRecord>
   /** [spec: requests/season-share-episodes] */
   seasonShares(plan: SearchPlan, wanted: WantedEpisodes): Promise<SeasonShares | null>

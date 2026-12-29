@@ -4,6 +4,7 @@ import { DriveError } from './client'
 import { abortUpload, beginUpload, finishUpload, signPart, signParts } from './multipart'
 import { abortOss, completeOss, ossGrants, startOss } from './oss'
 import { confirmDriveV1, driveV1, driveV1Entry, driveV1Parent, driveV1Size, pikpakDrive } from './pikpak'
+import { pikpakCloud } from './pikpak-cloud'
 import { listShareFiles, transferShare } from './share'
 import { download, listFiles, listFolders, locateUpload, probe, readQuota, removeFile } from './tree'
 import type { UploadFactory } from './upload'
@@ -163,6 +164,7 @@ export const pikpakUpload: UploadFactory = (context) => {
 const pikpakDigests: DigestRequest = { algorithms: ['gcid'] }
 const pikpakParts = signParts(pikpakUpload)
 export const pikpakStorageGateway: StorageGateway = {
+  pikpakCloud,
   digests: pikpakDigests,
   lookedUpHashes: () => ['gcid'],
   removeFile: removeFile(pikpakDrive),

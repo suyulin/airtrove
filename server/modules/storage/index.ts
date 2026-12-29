@@ -7,11 +7,13 @@ export { createGoogleDriveOAuth } from './gateways/google-drive-oauth'
 export { archivedFileError, respondWithArchivedFile } from './http/archived-files'
 export { credentialsSecret, storageRoutes } from './http/storages'
 export type {
+  CloudEpisodeFile,
   ContentDigest,
   CookieCloudClient,
   CookieCloudErrorReason,
   CopyProgress,
   DriveHashes,
+  PikPakCloud,
   ShareFile,
   ShareInput,
   StorageChange,

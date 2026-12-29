@@ -25,9 +25,17 @@ After you create the administrator account, Airtrove walks you through three ste
 2. **Add a storage**, the drive the library lives in. [Connect a cloud drive](#connect-a-cloud-drive) lists what each one asks for.
 3. **Set up a downloader.** The simplest is hosted download: connect an account at [cloud.tftt.cc](https://cloud.tftt.cc), which comes with a free monthly allowance. To download on your own computer, NAS or server instead, [run a download node](download-node.md).
 
-If you choose **Set up later** at the third step, you can still scan and play what the drive already holds, and save shares to it. Requests that need a download wait, and continue by themselves once you add a downloader in Admin › Downloads.
+If you choose **Set up later** at the third step, you can still scan and play what the drive already holds, and save shares to it. Requests that need a download node wait, and continue by themselves once you add a downloader in Admin › Downloads.
 
 With a cloud account connected, your own nodes also report the size and hashes of the files they download to a shared cache, never the files or who asked for them. In return you can look up whether a drive already holds a file. Admin › Site turns this off.
+
+### Follow a series with PikPak Cloud Download
+
+In this fork, grant the PikPak token file read, file management and Cloud Download permissions. Route TV shows to PikPak in Admin › Storages, add a magnet indexer and request the current season. Choose automatic requests for new seasons when following the show.
+
+Approved season requests send only the BTIH to PikPak, excluding private tracker parameters. This uses PikPak storage and Cloud Download quota without a node or R2. Movies, manual downloads and other drives retain their existing paths.
+
+Check progress in PikPak. Each request runs one task at a time under `.airtrove-incoming/<job ID>` at the drive root. Matching episodes move to the configured series directory for WebDAV players such as Infuse. A pack may download in full. Unmatched files stay in staging and existing files are never overwritten. An uncertain submission is reconciled from its own folder without resubmitting. Polling stops after 24 hours of waiting. Check PikPak and retry the original request to resume checking.
 
 ## Add family and friends
 

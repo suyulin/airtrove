@@ -21,8 +21,10 @@ import { copyShareByDigests } from '@server/modules/acquisition/usecases/share-d
 import { createMemoryUserSettings } from '@server/modules/identity/testing'
 import { albumKey, bookKey, episodeKey, PROVIDERS } from '@server/modules/library'
 import { createMemoryLibraryCatalog } from '@server/modules/library/testing'
-import { createMemorySiteSettings } from '@server/modules/platform'
+import { createMemorySiteSettings, encryptConnectorPayload } from '@server/modules/platform'
+import { createMemoryLeases } from '@server/modules/platform/testing'
 import { createSecretSealer } from '@server/modules/platform/usecases/secret-sealer'
+import type { PikPakCloud } from '@server/modules/storage'
 import { mobileStorageGateway } from '@server/modules/storage/gateways/drives/mobile'
 import { bookWork } from '@server/test-support/composed-books'
 import { memoryItemCards } from '@server/test-support/item-cards'
@@ -35,6 +37,7 @@ import type { IndexerSearchItem, IndexerServedKind } from '@shared/types/acquisi
 import { NO_WEEKLY_QUOTAS } from '@shared/types/requests'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { requestedItem } from '..'
+import type { CloudJob, CloudJobs } from '../cloud-jobs'
 import type { RequestRecord } from '../ports'
 import { createMemoryRequestsRepo } from '../testing'
 import type { Deps } from './deps'
@@ -3104,5 +3107,122 @@ describe('books catalogued under a romanized title [spec: requests/romanized-boo
     await put(requestRecord({ id: 'book', mediaKey: BAIYE }))
     expect(await fulfilRequest(deps, env, 'book')).toEqual({ kind: 'started', downloadIds: ['download-1'] })
     expect((await record('book'))?.release?.title).toBe('东野圭吾 - 白夜行.epub')
+  })
+})
+describe('PikPak season fulfilment', () => {
+  async function session() {
+    const fixture = createDeps({ releases: { 'Severance S03E02': [release('Severance.S03E02.1080p.WEB-DL.H.264')] } })
+    const { deps, put } = fixture
+    const secret = crypto.randomUUID()
+    const storage = {
+      ...SHARE_STORAGE,
+      kind: 'pikpak',
+      prefix: 'Media',
+      credentialsEncrypted: await encryptConnectorPayload(secret, { driveSession: 'test-only' }),
+    }
+    let job: CloudJob | null = null
+    const jobs: CloudJobs = {
+      async claim(value) {
+        if (job) return false
+        job = structuredClone(value)
+        return true
+      },
+      async get() {
+        return structuredClone(job)
+      },
+      async save(value) {
+        job = structuredClone(value)
+      },
+      async finish() {
+        job = null
+      },
+    }
+    const cloud = {
+      prepare: vi.fn(async () => 'parent'),
+      submit: vi.fn(async () => 'task'),
+      inspect: vi.fn<PikPakCloud['inspect']>().mockResolvedValue('running'),
+      archive: vi.fn(async () => {}),
+    }
+    const publish = vi.fn(async () => {})
+    const enqueue = vi.fn(async () => {})
+    Object.assign(deps, {
+      leases: createMemoryLeases(),
+      cloudJobs: jobs,
+      requestFulfilmentQueue: { enqueue },
+      events: { publish },
+      storagesRepo: {
+        getEnabled: async () => storage,
+        getDefault: async () => storage,
+        listEnabled: async () => [storage],
+      },
+      storageGateways: { pikpak: { pikpakCloud: () => cloud } },
+    })
+    Object.assign(deps.mediaProvider, {
+      details: async () => ({ title: 'Severance', englishTitle: 'Severance', aliases: [], releaseYear: '2022' }),
+    })
+    await put(requestRecord({ mediaKey: 'tmdb:tv:95396', seasonNumber: 3 }))
+    vi.mocked(deps.mediaFilesRepo.listByTitles).mockResolvedValue([{ episodeNumber: 1 }] as never)
+    const run = () => fulfilRequest(deps, { connectorCredentialsSecret: secret } as Env, 'request-1')
+    return { ...fixture, run, cloud, jobs, publish, enqueue }
+  }
+  const episode = { id: 'video', parentId: 'parent', path: 'Severance.S03E02.mkv', sizeBytes: GB }
+  it('submits once, waits, files only the missing episode and waits for library confirmation', async () => {
+    const { run, cloud, jobs, publish, enqueue, searches, deps } = await session()
+    expect(await run()).toMatchObject({ kind: 'started', downloadIds: [] })
+    expect(cloud.submit).toHaveBeenCalledWith('parent', expect.stringMatching(/^[a-f0-9]{40}$/))
+    expect(enqueue).toHaveBeenCalledWith({ requestId: 'request-1' }, 90)
+    await run()
+    expect(cloud.inspect).toHaveBeenCalledWith('parent', 'task')
+    expect(cloud.archive).not.toHaveBeenCalled()
+    cloud.inspect.mockResolvedValue([episode, { ...episode, id: 'other', path: 'Severance.S03E01.mkv' }])
+    await run()
+    expect(cloud.archive).toHaveBeenCalledExactlyOnceWith(episode, expect.stringMatching(/^Media\/.*S03E02.*\.mkv$/i))
+    expect(publish).toHaveBeenCalledOnce()
+    expect(await jobs.get('request-1')).not.toBeNull()
+    vi.mocked(deps.mediaFilesRepo.listByTitles).mockResolvedValue([{ episodeNumber: 1 }, { episodeNumber: 2 }] as never)
+    await run()
+    expect(await jobs.get('request-1')).toBeNull()
+    expect(cloud.submit).toHaveBeenCalledOnce()
+    expect(cloud.archive).toHaveBeenCalledOnce()
+    expect(searches).toHaveLength(1)
+    expect(startStreamingDownload).not.toHaveBeenCalled()
+  })
+  it('preserves the archive plan on failure without resubmitting a magnet', async () => {
+    const { run, cloud, jobs, publish } = await session()
+    await run()
+    cloud.inspect.mockResolvedValue([episode])
+    cloud.archive.mockRejectedValueOnce(new Error('network unavailable'))
+    await expect(run()).rejects.toThrow('network unavailable')
+    expect((await jobs.get('request-1'))?.state.filed).toBe(0)
+    expect(publish).not.toHaveBeenCalled()
+    await run()
+    expect(cloud.inspect).toHaveBeenCalledOnce()
+    expect(cloud.submit).toHaveBeenCalledOnce()
+    expect(publish).toHaveBeenCalledOnce()
+  })
+  it('does not duplicate a submission after an uncertain response', async () => {
+    const { run, cloud } = await session()
+    cloud.submit.mockRejectedValueOnce(new Error('timeout'))
+    await expect(run()).rejects.toThrow('timeout')
+    await run()
+    expect(cloud.inspect).toHaveBeenCalledWith('parent', null)
+    expect(cloud.submit).toHaveBeenCalledOnce()
+  })
+  it('skips a refused source on the next search without submitting it twice', async () => {
+    const { run, cloud, jobs } = await session()
+    await run()
+    cloud.inspect.mockResolvedValue('failed')
+    expect(await run()).toMatchObject({ kind: 'failed' })
+    expect(await jobs.get('request-1')).toBeNull()
+    await run()
+    expect(cloud.submit).toHaveBeenCalledOnce()
+  })
+  it('does not file an unrequested episode or send it to a node', async () => {
+    const { run, cloud } = await session()
+    await run()
+    cloud.inspect.mockResolvedValue([{ ...episode, path: 'Severance.S03E03.mkv' }])
+    expect(await run()).toMatchObject({ kind: 'failed' })
+    expect(cloud.archive).not.toHaveBeenCalled()
+    expect(startStreamingDownload).not.toHaveBeenCalled()
   })
 })
