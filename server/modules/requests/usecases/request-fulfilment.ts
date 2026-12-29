@@ -67,6 +67,7 @@ import {
 } from './kinds'
 import { announceDownloadChanged } from './live-events'
 import { notifyRequest, notifyRequestCompleted, notifyRequestEpisode } from './notifications'
+import { resumePikPakEpisodes, startPikPakEpisodes } from './pikpak-episodes'
 import {
   approveRequest,
   describeRequest,
@@ -135,6 +136,8 @@ export async function fulfilRequest(
     run = await createRun(deps, env, active, now)
     const kind = kindOfRequest(deps.mediaKinds.request, active)
     if (active.status === 'completed') return await kind.followUp(run)
+    const cloud = await resumePikPakEpisodes(deps, run)
+    if (cloud) return cloud
     if (await run.completeIfHeld()) return { kind: 'skipped' }
     return await kind.fulfil(run)
   } catch (error) {
@@ -530,7 +533,13 @@ async function createRun(deps: Deps, env: Env, request: RequestRecord, now: numb
       ...options,
     })
   }
+  const cloudStorage = async () => {
+    if (request.seasonNumber === null || request.status !== 'approved' || !deps.cloudJobs) return null
+    const { storage } = await resolveTransferSupport()
+    return storage?.kind === 'pikpak' ? storage : null
+  }
   const torrentSearch = async (plan: SearchPlan, narrowed: FulfilmentRules, packs = true): Promise<Found> => {
+    const pikpak = await cloudStorage()
     const resolved = new Map<string, Awaited<ReturnType<typeof resolveTorrentLinkMagnet>>>()
     // [spec: requests/season-pack-waits]
     const fetchable = (releases: IndexerSearchItem[]) =>
@@ -541,7 +550,8 @@ async function createRun(deps: Deps, env: Env, request: RequestRecord, now: numb
       async (releases) => {
         const torrentLinks = new Map<IndexerSearchItem, string>()
         const downloadable = fetchable(releases).filter((release) => {
-          if (releaseMagnet(release) || releaseHttpLink(release)) return true
+          if (releaseMagnet(release)) return true
+          if (releaseHttpLink(release)) return !pikpak
           const link = torrentDownloadUrl(release)
           if (!link) return false
           torrentLinks.set(release, link)
@@ -678,6 +688,10 @@ async function createRun(deps: Deps, env: Env, request: RequestRecord, now: numb
       }
       if (!found) throw new ResourceNotFoundError('Nothing to search for.')
       return found
+    },
+    async cloudEpisodes(found, wanted) {
+      const storage = await cloudStorage()
+      return storage ? startPikPakEpisodes(deps, run, storage, found, wanted) : null
     },
     async start(found, attempt, episodes) {
       const { choice } = found.outcome

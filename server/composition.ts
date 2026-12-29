@@ -100,7 +100,7 @@ import {
   settleRequestForDownload,
   withdrawRequestsOfMember,
 } from './modules/requests'
-import { createRequests } from './modules/requests/wiring'
+import { createCloudJobs, createRequests } from './modules/requests/wiring'
 import { forgetMember, moveSongRows, playlistRemoved } from './modules/shelf'
 import { createShelf } from './modules/shelf/wiring'
 import { removeSavedFile } from './modules/storage'
@@ -273,6 +273,7 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: AppDeps['defe
     downloadSourceContent: downloadSourceContentGateway,
     defer,
     requestsRepo,
+    cloudJobs: createCloudJobs(db),
     mediaKinds: assembleMediaKinds(),
     requestFulfilmentQueue: {
       async enqueue(input, delaySeconds) {

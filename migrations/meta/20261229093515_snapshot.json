@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "2fd313ad-65f3-4a40-8e6d-67376c53ad85",
-  "prevId": "0e8925a8-3787-4efb-9004-9e2ea9fc2417",
+  "id": "01a744ec-cd27-4326-bd01-25df7f704b7a",
+  "prevId": "2fd313ad-65f3-4a40-8e6d-67376c53ad85",
   "tables": {
     "accounts": {
       "name": "accounts",
@@ -5226,6 +5226,13 @@
         "fulfilment_found": {
           "name": "fulfilment_found",
           "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "pikpak_transfer_json": {
+          "name": "pikpak_transfer_json",
+          "type": "text",
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false

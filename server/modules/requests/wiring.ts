@@ -5,6 +5,7 @@ import { createRequestRows } from './repos/requests'
 import { withLiveRequests } from './usecases/live-events'
 import { createRequestsRepo } from './usecases/requests-repo'
 
+export { createCloudJobs } from './repos/cloud-jobs'
 export { createRequestRows } from './repos/requests'
 
 export function createRequests(

@@ -377,7 +377,21 @@ export interface ContentToProve {
 
 export type FileToRemove = { objectKey: string } & ({ fileId: string } | { sizeBytes: number })
 
+export interface CloudEpisodeFile {
+  id: string
+  parentId: string
+  path: string
+  sizeBytes: number
+}
+export interface PikPakCloud {
+  prepare(jobId: string): Promise<string>
+  submit(parentId: string, infoHash: string): Promise<string | null>
+  inspect(parentId: string, taskId: string | null): Promise<'running' | 'failed' | CloudEpisodeFile[]>
+  archive(file: CloudEpisodeFile, target: string): Promise<void>
+}
+
 export interface StorageGateway {
+  pikpakCloud?(config: StorageConfig): PikPakCloud
   deviceAuth?: DriveDeviceAuth
   authorizeApplication?(clientId: string, clientSecret: string): Promise<{ accessToken: string; expiresAt: number }>
   listShareFiles?(config: StorageConfig, input: ShareInput): Promise<ShareFile[]>

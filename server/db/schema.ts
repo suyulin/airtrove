@@ -741,6 +741,7 @@ export const requests = sqliteTable(
     fulfilment: text('fulfilment', { enum: REQUEST_FULFILMENT_STATES }),
     fulfilmentMessage: text('fulfilment_message'),
     fulfilmentFound: integer('fulfilment_found'),
+    pikpakTransferJson: text('pikpak_transfer_json'),
     fulfilmentRejectionsJson: text('fulfilment_rejections_json'),
     lastSearchedAt: integer('last_searched_at'),
     nextSearchAt: integer('next_search_at'),

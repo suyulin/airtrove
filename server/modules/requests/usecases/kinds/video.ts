@@ -176,6 +176,8 @@ async function fulfilSeason(acquisition: AcquisitionKind, run: FulfilmentRun): P
   if (whole && wanted.length === season.episodes.length && !nextAirDate) {
     const found = await run.search(seasonPlan)
     if (found.outcome.choice) {
+      const cloud = await run.cloudEpisodes?.(found, want(wanted))
+      if (cloud) return cloud
       const download = await run.start(found, `${now}:pack`, want(wanted))
       await run.note({ fulfilment: null, fulfilmentMessage: null, ...searched })
       return { kind: 'started', downloadIds: [download.id], ...transferred }
@@ -195,6 +197,8 @@ async function fulfilSeason(acquisition: AcquisitionKind, run: FulfilmentRun): P
     taken.add(choice.release.id)
     // ! A pack fetches every episode still wanted in one download.
     const covers = readEpisode(choice.release.title) === null ? wanted : [number]
+    const cloud = await run.cloudEpisodes?.(found, want(covers))
+    if (cloud) return cloud
     started.push((await run.start(found, `${now}:e${number}`, want(covers))).id)
     wanted = wanted.filter((other) => !covers.includes(other))
   }
