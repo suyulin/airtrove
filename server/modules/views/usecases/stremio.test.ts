@@ -134,6 +134,7 @@ function fixture(
     metadataCloud: { baseUrl: () => 'https://tmdb.app.test', providers: async () => ['tmdb'] },
     mediaProvider: {
       findByImdbId: vi.fn(async () => found),
+      details: async () => ({ title: found?.title, aliases: [] }),
       summary: vi.fn(async (_source: unknown, kind: 'movie' | 'tv', id: number) => ({
         id,
         kind,

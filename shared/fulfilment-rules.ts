@@ -275,9 +275,11 @@ export function rankReleases(
   const accepted: ReleasePick[] = []
   for (const verdict of releases.map((release) => judgeRelease(rules, target, release, options))) {
     if (!verdict.accepted || !verdict.grade) continue
-    const key = releaseIdentity(verdict.release)
-    if (seen.has(key)) continue
-    seen.add(key)
+    if (target.kind !== 'tv') {
+      const key = releaseIdentity(verdict.release)
+      if (seen.has(key)) continue
+      seen.add(key)
+    }
     accepted.push({ release: verdict.release, grade: verdict.grade, browserPlayable: verdict.browserPlayable })
   }
   const wantChinese =
@@ -285,7 +287,7 @@ export function rankReleases(
   const preferPlayable = (target.kind === 'movie' || target.kind === 'tv') && rules.video.preferBrowserPlayable
   // [spec: indexing/rules/rules-pick]
   const quality = (release: IndexerSearchItem) => SOURCE_TIER_RANK[analyzeIndexerRelease(release).source.tier]
-  return accepted.sort(
+  const ranked = accepted.sort(
     (a, b) =>
       order.indexOf(a.grade) - order.indexOf(b.grade) ||
       quality(a.release) - quality(b.release) ||
@@ -294,6 +296,13 @@ export function rankReleases(
       (b.release.seeders ?? 0) - (a.release.seeders ?? 0) ||
       analyzeIndexerRelease(b.release).score - analyzeIndexerRelease(a.release).score,
   )
+  if (target.kind !== 'tv') return ranked
+  return ranked.filter(({ release }) => {
+    const key = releaseIdentity(release)
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
 }
 
 export interface RejectionSummary {

@@ -3,6 +3,7 @@ import type { StorageRouting } from '@shared/types/storage'
 type OptionalVars = 'PUBLIC_APP_ORIGIN' | 'CRYPTO_SECRET' | 'EMAIL' | 'STREAM_BUFFER'
 
 export type RawEnv = Omit<Cloudflare.Env, OptionalVars> & {
+  TV_SINGLE_EPISODE?: string
   PUBLIC_APP_ORIGIN?: string
   CRYPTO_SECRET?: string
   AIRMETA_ORIGIN?: string

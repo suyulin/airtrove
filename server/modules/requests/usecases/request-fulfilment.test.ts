@@ -384,6 +384,7 @@ function createDeps(
       { kind: 'tv', id: 95396, title: 'Severance', releaseYear: '2022' },
     ]),
     mediaProvider: {
+      details: async () => ({ title: 'Severance', aliases: [] }),
       summary: vi.fn(async (_source: unknown, kind: 'movie' | 'tv', id: number) => ({
         id,
         kind,
@@ -3110,7 +3111,7 @@ describe('books catalogued under a romanized title [spec: requests/romanized-boo
   })
 })
 describe('PikPak season fulfilment', () => {
-  async function session() {
+  async function session(scope?: string) {
     const fixture = createDeps({ releases: { 'Severance S03E02': [release('Severance.S03E02.1080p.WEB-DL.H.264')] } })
     const { deps, put } = fixture
     const secret = crypto.randomUUID()
@@ -3162,10 +3163,24 @@ describe('PikPak season fulfilment', () => {
     })
     await put(requestRecord({ mediaKey: 'tmdb:tv:95396', seasonNumber: 3 }))
     vi.mocked(deps.mediaFilesRepo.listByTitles).mockResolvedValue([{ episodeNumber: 1 }] as never)
-    const run = () => fulfilRequest(deps, { connectorCredentialsSecret: secret } as Env, 'request-1')
+    const run = () =>
+      fulfilRequest(deps, { connectorCredentialsSecret: secret, TV_SINGLE_EPISODE: scope } as Env, 'request-1')
     return { ...fixture, run, cloud, jobs, publish, enqueue }
   }
   const episode = { id: 'video', parentId: 'parent', path: 'Severance.S03E02.mkv', sizeBytes: GB }
+  it('does not start the next episode once the scoped episode is archived', async () => {
+    const { run, cloud, searches } = await session('tmdb:tv:95396:3:1')
+    expect(await run()).toMatchObject({ kind: 'skipped' })
+    expect(cloud.submit).not.toHaveBeenCalled()
+    expect(searches).toHaveLength(0)
+  })
+  it('limits a scoped run to one episode even when others are missing', async () => {
+    const { run, cloud, deps, jobs } = await session('tmdb:tv:95396:3:2')
+    vi.mocked(deps.mediaFilesRepo.listByTitles).mockResolvedValue([])
+    await run()
+    expect((await jobs.get('request-1'))?.state.wanted.episodeNumbers).toEqual([2])
+    expect(cloud.submit).toHaveBeenCalledOnce()
+  })
   it('submits once, waits, files only the missing episode and waits for library confirmation', async () => {
     const { run, cloud, jobs, publish, enqueue, searches, deps } = await session()
     expect(await run()).toMatchObject({ kind: 'started', downloadIds: [] })
