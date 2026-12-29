@@ -104,6 +104,44 @@ async function connect(h: Harness, cookie: string) {
 }
 
 describe('editions (ADR 0011)', () => {
+  it('keeps local indexers unlimited before and after sync without granting other benefits', async () => {
+    const h = withCloud()
+    const { cookie } = await createUser('admin')
+    const add = (id: number, session = cookie) =>
+      apiFetch(h.env, '/api/indexers', {
+        method: 'POST',
+        cookie: session,
+        body: JSON.stringify({
+          description: `Local ${id}`,
+          kind: 'prowlarr',
+          endpoint: `https://indexer-${id}.test`,
+          credentials: { apiKey: 'fixture' },
+          options: {},
+          enabled: id !== 1,
+        }),
+      })
+    const before = await edition(h.env, cookie)
+    for (const id of [1, 2, 3]) expect((await add(id)).status).toBe(201)
+    const local = await edition(h.env, cookie)
+    expect(local.usage.find((item) => item.limit === 'indexers')).toMatchObject({ used: 3, max: null })
+    expect(local.usage.filter((item) => item.limit !== 'indexers')).toEqual(
+      before.usage.filter((item) => item.limit !== 'indexers'),
+    )
+    const { instanceId } = await sync(h.env, cookie)
+    expect((await add(4)).status).toBe(201)
+    const community = await edition(h.env, cookie)
+    expect(community.edition).toBe('community')
+    expect(community.features).toEqual([])
+    expect(community.usage.find((item) => item.limit === 'indexers')).toMatchObject({ used: 4, max: null })
+    h.cloud.grant(instanceId, [], { edition: 'plus' })
+    await sync(h.env, cookie)
+    expect((await add(5)).status).toBe(201)
+    expect((await add(6, (await createUser('user')).cookie)).status).toBe(403)
+    const plus = await edition(h.env, cookie)
+    expect(plus.usage.find((item) => item.limit === 'indexers')).toMatchObject({ used: 5, max: null })
+    expect(plus.features).toEqual([])
+  })
+
   it('refuses a third own node on Community, then Pro bought in the cloud unlocks at the next sync [spec: editions/pro-from-sync]', async () => {
     const h = withCloud()
     const { cookie } = await createUser('admin')
@@ -146,7 +184,7 @@ describe('editions (ADR 0011)', () => {
       storages: 3,
       downloadNodes: 2,
       members: 15,
-      indexers: 3,
+      indexers: null,
       notificationChannels: 3,
     })
     expect(plus.upgrades.map((upgrade) => upgrade.key)).toEqual(['pro'])

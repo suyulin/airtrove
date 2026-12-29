@@ -92,6 +92,8 @@ describe('the rules an instance verified decide what it may do [spec: editions/v
     const state = await editionState(await deps({ rules: await rulesCertificate(), licenseRulesKey: publicKey }))
     expect(state.edition).toBe('community')
     expect(state.cap('storages')).toBe(1)
+    expect(state.cap('indexers')).toBeNull()
+    expect(state.upgrades[0].quotas.indexers).toBeNull()
     expect(state.cap('members')).toBe(5)
     expect(state.features).toEqual([])
     expect(state.upgrades.map((upgrade) => upgrade.key)).toEqual(['plus', 'pro'])
@@ -106,6 +108,7 @@ describe('the rules an instance verified decide what it may do [spec: editions/v
     const state = await editionState(await deps({ rules, license: plusLicense, licenseRulesKey: publicKey }))
     expect(state).toMatchObject({ edition: 'plus', editionName: 'Plus', features: [] })
     expect(state.cap('storages')).toBe(3)
+    expect(state.cap('indexers')).toBeNull()
     expect(state.upgrades.map((upgrade) => upgrade.key)).toEqual(['pro'])
     expect(state.requiredFor({ limit: 'storages' })).toBe('pro')
 
@@ -187,9 +190,9 @@ describe('an edition read from a licence alone, while the cloud states no rules'
 describe('the sentence an administrator reads when the dialog does not explain the refusal', () => {
   it('names the resource a limit caps and the edition that lifts it', async () => {
     const community = await deps()
-    const error = await assertWithinLimit(community, 'indexers', async () => 2).catch((cause: unknown) => cause)
+    const error = await assertWithinLimit(community, 'members', async () => 5).catch((cause: unknown) => cause)
     expect(error).toBeInstanceOf(ProRequiredError)
-    expect((error as ProRequiredError).message).toBe('This edition allows 2 indexers; Pro allows more.')
+    expect((error as ProRequiredError).message).toBe('This edition allows 5 members; Pro allows more.')
   })
 
   it('names the feature a Pro feature gates and the edition that grants it', async () => {

@@ -88,7 +88,7 @@ If you run your own download node, [update it](download-node.md#update) as well.
 
 ## Editions
 
-**Community** is free and limits how many storages, download nodes, indexers, notification channels and members an instance has. **Plus** is a monthly license that raises those limits. **Pro** is bought once and removes them. It also adds several versions of a title, automatic replacement with a better release, weekly request quotas, machine-translated subtitles and email invites.
+**Community** is free and limits how many storages, download nodes, notification channels and members an instance has. This fork allows unlimited local indexers on every edition. **Plus** is a monthly license that raises those limits. **Pro** is bought once and removes them. It also adds several versions of a title, automatic replacement with a better release, weekly request quotas, machine-translated subtitles and email invites.
 
 Buy either in the cloud account your instance is connected to. It applies at the next sync, with nothing to redeploy. Admin › Site shows your edition, its limits and how much of each you use.
 
