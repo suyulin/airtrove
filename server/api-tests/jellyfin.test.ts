@@ -619,6 +619,32 @@ describe('built-in Jellyfin server', () => {
     })
   })
 
+  it('returns authenticated grouping options to Infuse after listing views', async () => {
+    await createDeps(testEnv).libraryCatalog.describe({
+      collection: 'movies',
+      items: [{ key: movieKey(550), card: { title: 'Fight Club' } }],
+    })
+    const person = await signIn('grouping-viewer', 'user')
+    const appPassword = await createAppPassword(person.cookie)
+    const client = jellyfinClient('infuse-grouping')
+    const path = '/UserViews/GroupingOptions'
+    expect((await client.request(path)).status).toBe(401)
+    const { userId } = await client.signIn(person.name, appPassword.password)
+    const views = await (await client.request('/UserViews')).json<{
+      Items: Array<{ Id: string; Name: string; CollectionType: string }>
+    }>()
+    const expected = views.Items.filter((v) => ['tvshows', 'movies'].includes(v.CollectionType))
+      .map(({ Id, Name }) => ({ Id, Name }))
+      .sort((a, b) => a.Name.localeCompare(b.Name))
+    expect(expected.length).toBeGreaterThan(0)
+    for (const url of [path, `${path.toLowerCase()}?UserId=${userId}`]) {
+      const result = await client.request(url)
+      expect(result.status).toBe(200)
+      expect(await result.json()).toEqual(expected)
+    }
+    expect((await client.request(`${path}?UserId=${crypto.randomUUID()}`)).status).toBe(403)
+  })
+
   it('gives a client a GUID user id that it can send back in any notation [spec: jellyfin/guid-user-id]', async () => {
     const person = await signIn(`member-${crypto.randomUUID().slice(0, 8)}`, 'user', 'Xq7LbN2pR9sKdT4vW1yZ0aBcEfGhJmUo')
     const appPassword = await createAppPassword(person.cookie)
