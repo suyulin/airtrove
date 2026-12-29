@@ -1,6 +1,6 @@
 import { meterHostedTraffic } from '@server/modules/acquisition'
 import { createDownloader } from '@server/modules/acquisition/usecases/downloaders'
-import { createIndexer, updateIndexer } from '@server/modules/acquisition/usecases/indexers'
+import { updateIndexer } from '@server/modules/acquisition/usecases/indexers'
 import { createMemoryUserSettings } from '@server/modules/identity/testing'
 import { updateSubtitlePreferences } from '@server/modules/library/usecases/subtitles'
 import {
@@ -134,7 +134,7 @@ const proRequired = (requirement: object) =>
   expect.objectContaining({ name: 'ProRequiredError', requirement: expect.objectContaining(requirement) })
 
 describe('Community limits [spec: editions/community-limit]', () => {
-  it('refuses one more storage, node, member, indexer or channel past the limit', async () => {
+  it('refuses one more storage, node, member or channel past the limit', async () => {
     const { deps, fakes } = setup()
     await expect(createStorage(deps, SECRET, { name: 'B', kind: 'zpan' } as never)).rejects.toEqual(
       proRequired({ limit: 'storages' }),
@@ -142,14 +142,15 @@ describe('Community limits [spec: editions/community-limit]', () => {
     await expect(createDownloader(deps, { kind: 'agent' } as never)).rejects.toEqual(
       proRequired({ limit: 'downloadNodes' }),
     )
-    await expect(createIndexer(deps, { kind: 'torznab' } as never)).rejects.toEqual(proRequired({ limit: 'indexers' }))
     await expect(
       assertWithinLimit(deps, 'notificationChannels', countOf(deps, 'notificationChannels')),
     ).rejects.toEqual(proRequired({ limit: 'notificationChannels' }))
     await expect(assertWithinLimit(deps, 'members', countOf(deps, 'members'))).rejects.toBeInstanceOf(ProRequiredError)
     expect(fakes.storagesRepo.create).not.toHaveBeenCalled()
     expect(fakes.downloadersRepo.create).not.toHaveBeenCalled()
-    expect(fakes.indexersRepo.create).not.toHaveBeenCalled()
+    const count = vi.fn(async () => 100)
+    await assertWithinLimit(deps, 'indexers', count)
+    expect(count).not.toHaveBeenCalled()
   })
 
   it('counts all configured indexers, excludes the hosted downloader and caps no synced lists', async () => {
@@ -159,7 +160,7 @@ describe('Community limits [spec: editions/community-limit]', () => {
       storages: [2, 2],
       downloadNodes: [2, 2],
       members: [5, 5],
-      indexers: [2, 2],
+      indexers: [2, null],
       notificationChannels: [2, 2],
     })
     expect(summary.usage.find((item) => item.limit === 'downloadNodes')?.names).toEqual(['nas', 'mini'])
@@ -187,7 +188,7 @@ describe('Community limits [spec: editions/community-limit]', () => {
     expect(create).toHaveBeenCalled()
   })
 
-  it('keeps existing items working: an indexer at the limit can still be changed', async () => {
+  it('keeps existing indexers editable', async () => {
     const { deps, fakes } = setup()
     await updateIndexer(deps, 'prowlarr', { enabled: false })
     expect(fakes.indexersRepo.update).toHaveBeenCalled()

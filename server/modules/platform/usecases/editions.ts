@@ -86,7 +86,15 @@ export async function editionState(deps: Pick<EditionDeps, 'siteSettings' | 'lic
     publicKey: deps.licenseRulesKey ?? PINNED_RULES_KEY,
   })
   const purchaseUrl = (key: string) => registration?.links?.editions[key] ?? null
-  return verified ? fromRules(verified, purchaseUrl) : fromLicence(registration, purchaseUrl)
+  const edition = verified ? fromRules(verified, purchaseUrl) : fromLicence(registration, purchaseUrl)
+  return {
+    ...edition,
+    cap: (limit) => (limit === 'indexers' ? null : edition.cap(limit)),
+    upgrades: edition.upgrades.map((upgrade) => ({
+      ...upgrade,
+      quotas: { ...upgrade.quotas, indexers: null },
+    })),
+  }
 }
 
 function fromRules(rules: VerifiedRules, purchaseUrl: (key: string) => string | null): EditionState {
