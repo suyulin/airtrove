@@ -33,6 +33,7 @@ function fixture(language: MetadataLanguage, known = titles) {
     metadataCloud: { baseUrl: () => 'https://tmdb.app.test', providers: async () => ['tmdb'] },
     mediaProvider: {
       summary,
+      details: async () => known[language],
       imdbId: vi.fn(async () => 'tt7160372'),
       season: vi.fn(async () => ({ episodeCount: 8, episodes: [] })),
     },
@@ -41,6 +42,24 @@ function fixture(language: MetadataLanguage, known = titles) {
 }
 
 describe('the search for a film or an episode', () => {
+  it('combines localized titles, original script and aliases without repeating equivalent queries', async () => {
+    const show = { title: "The Devil's Plan", originalTitle: '데블스 플랜', releaseYear: '2023' }
+    const { deps } = fixture('en-US', { 'en-US': show })
+    Object.assign(deps.mediaProvider, {
+      details: async () => ({ ...show, title: '魔鬼的计谋', aliases: ['The Devils Plan', '魔鬼的計謀', '魔鬼的计谋'] }),
+    })
+    const plan = await videoSearchPlan(
+      deps,
+      titleCard,
+      { kind: 'tv', tmdbId: 1 },
+      { seasonNumber: 3, episodeNumber: 1 },
+    )
+    const names = ['The Devils Plan', '魔鬼的计谋', '데블스 플랜', '魔鬼的計謀']
+    expect(plan.inputs.map((x) => x.query)).toEqual(
+      ['S03E01', 'S03'].flatMap((tag) => names.map((name) => `${name} ${tag}`)),
+    )
+  })
+
   it('searches the English title first and the instance language next, and accepts either name [spec: indexing/search/search-english-first]', async () => {
     const { deps } = fixture('zh-CN')
     const plan = await videoSearchPlan(deps, titleCard, { kind: 'movie', tmdbId: 467244 })

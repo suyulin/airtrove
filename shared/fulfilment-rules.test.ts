@@ -68,6 +68,24 @@ function rules(
 const film = { kind: 'movie' as const }
 
 describe('fulfilment rules [spec: indexing/rules/rules-pick]', () => {
+  it('compares the original Korean series name without merging different shows', () => {
+    const subject = { titles: ['데블스 플랜'], year: '2023', imdbId: null, tmdbId: null }
+    expect(releaseNamesSubject({ title: '데블스 플랜 S03E01' }, subject, 'tv')).toBe(true)
+    expect(releaseNamesSubject({ title: '데블스 플랜 B S03E01' }, subject, 'tv')).toBe(false)
+  })
+  it('keeps the best eligible copy of each TV magnet across names and sources', () => {
+    const title = 'The Devils Plan S03E01 1080p WEB H264'
+    const hash = 'a'.repeat(40)
+    const a = release(title, { infoHash: hash, seeders: 5 })
+    const b = release(title, {
+      infoHash: null,
+      magnetUrl: `magnet:?xt=urn:btih:${hash.toUpperCase()}`,
+      indexer: 'Other',
+      seeders: 80,
+    })
+    const target = { kind: 'tv' as const, seasonNumber: 3, episodeNumber: 1, episodeCount: 14 }
+    expect(rankReleases(rules(), target, [a, b]).map((p) => p.release)).toEqual([b])
+  })
   it('takes the first wanted tier that has an acceptable release', () => {
     const uhd = release('Film.2023.2160p.WEB-DL.DV.HDR.H.265', { size: 7 * GB })
     const hd = release('Film.2023.1080p.WEB-DL.H.264', { seeders: 900 })

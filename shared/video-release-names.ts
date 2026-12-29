@@ -1,4 +1,14 @@
 import { normalizeReleaseText } from './indexer-search'
+import { normalizeTitle } from './media-names'
+
+function seriesText(value: string) {
+  return normalizeTitle(
+    value
+      .normalize('NFKD')
+      .toLowerCase()
+      .replace(/[\u0300-\u036f'’]/gu, ''),
+  )
+}
 
 /** [spec: indexing/rules/film-release-names-the-work] */
 export function namesVideoWork(
@@ -7,12 +17,13 @@ export function namesVideoWork(
   kind: 'movie' | 'tv',
   year: string | null,
 ): boolean {
-  const names = titles.map((title) => withoutArticle(matchText(title))).filter(Boolean)
+  const normalize = kind === 'tv' ? seriesText : matchText
+  const names = titles.map((title) => withoutArticle(normalize(title))).filter(Boolean)
   const exactYear = Boolean(year && ` ${matchText(releaseTitle)} `.includes(` ${year} `))
   const context: Context = { names, kind, exactYear }
   const episodes = kind === 'movie' ? titles.flatMap(episodeName) : []
   return withoutLeadingTags(releaseTitle).some((head) => {
-    const tokens = matchText(head).split(' ').filter(Boolean)
+    const tokens = normalize(head).split(' ').filter(Boolean)
     return startPositions(tokens).some((start) => {
       const text = withoutArticle(tokens.slice(start).join(' '))
       if (names.some((name) => opensWith(text, name, head, context))) return true

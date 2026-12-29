@@ -107,6 +107,13 @@ export function createVideoRequestKind(library: LibraryKind, acquisition: Acquis
   }
 }
 
+function scopedEpisode(value: string | undefined, mediaKey: string, season: number) {
+  if (value === undefined) return null
+  const match = /^(tmdb:tv:[1-9]\d*):(0|[1-9]\d*):([1-9]\d*)$/.exec(value)
+  if (!match) throw new Error('TV_SINGLE_EPISODE must specify tmdb:tv:<id>:<season>:<episode>')
+  return match[1] === mediaKey && Number(match[2]) === season ? Number(match[3]) : null
+}
+
 async function fulfilSeason(acquisition: AcquisitionKind, run: FulfilmentRun): Promise<FulfilmentOutcome> {
   const { deps, request, now, interval } = run
   const tmdb = parseTmdbMediaKey(request.mediaKey)
@@ -116,7 +123,10 @@ async function fulfilSeason(acquisition: AcquisitionKind, run: FulfilmentRun): P
   await describeSeason(deps, tmdb.tmdbId, seasonNumber, season)
   if (await run.completeIfHeld()) return { kind: 'skipped' }
   const today = new Date(now).toISOString().slice(0, 10)
-  const aired = season.episodes.filter((episode) => episode.airDate && episode.airDate <= today)
+  const only = scopedEpisode(run.env.TV_SINGLE_EPISODE, request.mediaKey, seasonNumber)
+  const aired = season.episodes.filter(
+    (episode) => (only === null || episode.episodeNumber === only) && episode.airDate && episode.airDate <= today,
+  )
   const nextAirDate =
     season.episodes
       .map((episode) => episode.airDate)
@@ -150,7 +160,7 @@ async function fulfilSeason(acquisition: AcquisitionKind, run: FulfilmentRun): P
   let wanted = missing.map((episode) => episode.episodeNumber)
   const want = (numbers: number[]): WantedEpisodes => ({ seasonNumber, episodeNumbers: numbers })
   const seasonPlan = await acquisition.searchPlan(deps, request, { bookFormat: 'ebook' })
-  const shares = await run.seasonShares(seasonPlan, want(wanted))
+  const shares = only === null ? await run.seasonShares(seasonPlan, want(wanted)) : null
   const transferIds: string[] = []
   if (shares) {
     // [spec: requests/ingest-action-table]
@@ -172,7 +182,7 @@ async function fulfilSeason(acquisition: AcquisitionKind, run: FulfilmentRun): P
   }
 
   // [spec: requests/season-pack-waits]
-  const whole = held.size === 0 && coming.size === 0 && transferIds.length === 0
+  const whole = only === null && held.size === 0 && coming.size === 0 && transferIds.length === 0
   if (whole && wanted.length === season.episodes.length && !nextAirDate) {
     const found = await run.search(seasonPlan)
     if (found.outcome.choice) {

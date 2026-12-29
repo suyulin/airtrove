@@ -9,6 +9,12 @@ import type { AcquisitionKindDeps, TitleCardRead } from './kinds/kind'
 
 type Deps = AcquisitionKindDeps
 
+const MAX_EXTRA_TITLES = 2
+
+function tvNames(names: string[]) {
+  return uniqueStrings(names.map((name) => name.normalize('NFKC').replace(/['’]/gu, '').replace(/\s+/gu, ' ').trim()))
+}
+
 const SEARCH_LANGUAGE = 'en-US'
 
 export interface VideoSearchPlan {
@@ -31,15 +37,21 @@ export async function videoSearchPlan(
 ): Promise<VideoSearchPlan> {
   const source = await resolveSourceTarget(deps, 'tmdb')
   const english = englishSource(source)
-  const [summary, englishSummary, imdbId] = await Promise.all([
+  const [summary, englishSummary, imdbId, chinese] = await Promise.all([
     titleCard(deps, title),
     english === source ? null : deps.mediaProvider.summary(english, title.kind, title.tmdbId),
     title.imdbId ?? deps.mediaProvider.imdbId(source, title.kind, title.tmdbId).catch(() => null),
+    title.kind === 'tv'
+      ? deps.mediaProvider.details({ ...source, language: 'zh-CN', originalLanguage: false }, 'tv', title.tmdbId, 'CN')
+      : null,
   ])
-  const searchTitles = uniqueStrings([englishSummary?.title ?? summary.title, summary.title])
+  const primary = uniqueStrings([englishSummary?.title ?? summary.title, summary.title])
+  const base = uniqueStrings([...primary, chinese?.title, summary.originalTitle, englishSummary?.originalTitle])
+  const titles = uniqueStrings([...base, ...(chinese?.aliases ?? [])])
+  const searchTitles = title.kind === 'tv' ? tvNames(titles).slice(0, tvNames(base).length + MAX_EXTRA_TITLES) : primary
   const year = englishSummary?.releaseYear ?? summary.releaseYear
   const subject: ReleaseSubject = {
-    titles: uniqueStrings([...searchTitles, summary.originalTitle, englishSummary?.originalTitle]),
+    titles: uniqueStrings([...searchTitles, ...titles]),
     year,
     imdbId: imdbId ?? null,
     tmdbId: title.tmdbId,
