@@ -42,7 +42,7 @@ interface LibraryView {
 export async function serveJellyfin(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const url = new URL(request.url)
   if (request.method !== 'GET' || url.pathname.toLowerCase() !== `${JELLYFIN_BASE_PATH}/userviews/groupingoptions`) {
-    return jellyfinApp.fetch(request, env, ctx)
+    return infuseResponse(request, url.pathname, await jellyfinApp.fetch(request, env, ctx))
   }
   url.pathname = `${JELLYFIN_BASE_PATH}/UserViews`
   const response = await jellyfinApp.fetch(new Request(url, request), env, ctx)
@@ -54,4 +54,53 @@ export async function serveJellyfin(request: Request, env: Env, ctx: ExecutionCo
     .map(({ Id, Name }) => ({ Id, Name }))
     .sort((a, b) => a.Name.localeCompare(b.Name))
   return Response.json(options, { headers: { 'Cache-Control': 'private, no-store' } })
+}
+
+const itemImage = /^\/jellyfin\/items\/[^/]+\/images\/[^/]+(?:\/\d+)?$/i
+const seriesData = /^\/jellyfin\/(?:shows\/[^/]+\/(?:seasons|episodes)|items\/[^/]+)$/i
+const artworkPath = /^\/t\/p\/(?:w342|w500|w780|w1280)\/[a-z0-9_-]+\.(?:jpg|png|webp)$/i
+
+async function artwork(response: Response): Promise<Response> {
+  const location = response.headers.get('Location')
+  if (!location || !URL.canParse(location)) return response
+  const url = new URL(location)
+  if (
+    url.origin !== 'https://image.tmdb.org' ||
+    !artworkPath.test(url.pathname) ||
+    url.username ||
+    url.password ||
+    url.search ||
+    url.hash
+  )
+    return response
+  const image = await fetch(url, { redirect: 'manual' })
+  const type = image.headers.get('Content-Type')
+  if (image.status !== 200 || !type || !/^image\/(jpeg|png|webp)(;|$)/i.test(type)) {
+    await image.body?.cancel()
+    return new Response('Artwork unavailable', { status: image.status === 404 ? 404 : 502 })
+  }
+  return new Response(image.body, {
+    headers: { 'Content-Type': type, 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff' },
+  })
+}
+
+interface DatedItem {
+  PremiereDate?: string
+}
+
+export async function infuseResponse(request: Request, path: string, response: Response): Promise<Response> {
+  if (request.method !== 'GET' || !/^Infuse(?:-Direct)?\//i.test(request.headers.get('User-Agent') ?? ''))
+    return response
+  if (response.status === 302 && itemImage.test(path)) return artwork(response)
+  if (
+    response.status !== 200 ||
+    !seriesData.test(path) ||
+    !response.headers.get('content-type')?.includes('application/json')
+  )
+    return response
+  const data = await response.json<DatedItem & { Items?: DatedItem[] }>()
+  for (const item of data.Items ?? [data]) {
+    if (item.PremiereDate && /^\d{4}-\d{2}-\d{2}$/.test(item.PremiereDate)) item.PremiereDate += 'T00:00:00.000Z'
+  }
+  return Response.json(data, { headers: { 'Cache-Control': 'private, no-store' } })
 }
